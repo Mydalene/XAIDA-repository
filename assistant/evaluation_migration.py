@@ -62,9 +62,9 @@ def _read_table(connection, table, columns):
 
 
 def migrate_sqlite_evaluations(source_path=DEFAULT_DB_PATH):
-    if database_backend() != "postgres":
+    if database_backend() != "mysql":
         raise RuntimeError(
-            "Set XAIDA_DATABASE_BACKEND=postgres before migrating "
+            "Set XAIDA_DATABASE_BACKEND=mysql before migrating "
             "evaluation data."
         )
 
