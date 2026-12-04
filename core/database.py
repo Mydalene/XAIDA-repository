@@ -5,15 +5,48 @@ from pathlib import Path
 
 def database_backend():
     backend = os.getenv("XAIDA_DATABASE_BACKEND", "sqlite").strip().casefold()
-    if backend not in {"sqlite", "postgres"}:
+    if backend not in {"sqlite", "mysql"}:
         raise RuntimeError(
-            "XAIDA_DATABASE_BACKEND must be 'sqlite' or 'postgres'."
+            "XAIDA_DATABASE_BACKEND must be 'sqlite' or 'mysql'."
         )
     return backend
 
 
 def parameter_placeholder():
-    return "%s" if database_backend() == "postgres" else "?"
+    return "%s" if database_backend() == "mysql" else "?"
+
+
+class _MySQLConnection:
+    def __init__(self, connection):
+        self._connection = connection
+        self._cursors = []
+
+    def execute(self, query, parameters=()):
+        cursor = self.cursor()
+        cursor.execute(query, parameters)
+        return cursor
+
+    def cursor(self):
+        cursor = self._connection.cursor()
+        self._cursors.append(cursor)
+        return cursor
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exception_type, exception, traceback):
+        try:
+            if exception_type is None:
+                self._connection.commit()
+            else:
+                self._connection.rollback()
+        finally:
+            try:
+                for cursor in self._cursors:
+                    cursor.close()
+            finally:
+                self._connection.close()
+        return False
 
 
 def connect_database():
@@ -22,10 +55,10 @@ def connect_database():
         "XAIDA_SESSION_STORAGE_BACKEND",
         "local",
     ).strip().casefold()
-    if session_backend == "gcs" and backend != "postgres":
+    if session_backend == "gcs" and backend != "mysql":
         raise RuntimeError(
             "Cloud Storage audit sessions require XAIDA_DATABASE_BACKEND="
-            "'postgres' so session ownership and evaluation records are "
+            "'mysql' so session ownership and evaluation records are "
             "durable."
         )
     if backend == "sqlite":
@@ -41,9 +74,6 @@ def connect_database():
         return sqlite3.connect(database_path, timeout=30)
 
     required_settings = {
-        "CLOUD_SQL_CONNECTION_NAME": os.getenv(
-            "CLOUD_SQL_CONNECTION_NAME", ""
-        ).strip(),
         "XAIDA_DATABASE_NAME": os.getenv(
             "XAIDA_DATABASE_NAME", ""
         ).strip(),
@@ -61,25 +91,41 @@ def connect_database():
     ]
     if missing_settings:
         raise RuntimeError(
-            "XAIDA PostgreSQL is not configured. Set the required "
+            "XAIDA MySQL is not configured. Set the required "
             f"environment variables: {', '.join(missing_settings)}."
         )
 
     host = os.getenv("XAIDA_DATABASE_HOST", "").strip()
     if not host:
-        host = f"/cloudsql/{required_settings['CLOUD_SQL_CONNECTION_NAME']}"
+        connection_name = os.getenv(
+            "CLOUD_SQL_CONNECTION_NAME",
+            "",
+        ).strip()
+        if not connection_name:
+            raise RuntimeError(
+                "XAIDA MySQL is not configured. Set "
+                "CLOUD_SQL_CONNECTION_NAME or XAIDA_DATABASE_HOST."
+            )
+        host = f"/cloudsql/{connection_name}"
 
     try:
-        import psycopg
+        import mysql.connector
     except ImportError as error:
         raise RuntimeError(
-            "PostgreSQL support is missing. Install the project requirements."
+            "MySQL support is missing. Install the project requirements."
         ) from error
 
-    return psycopg.connect(
-        host=host,
-        dbname=required_settings["XAIDA_DATABASE_NAME"],
-        user=required_settings["XAIDA_DATABASE_USER"],
-        password=required_settings["XAIDA_DATABASE_PASSWORD"],
-        connect_timeout=10,
-    )
+    settings = {
+        "database": required_settings["XAIDA_DATABASE_NAME"],
+        "user": required_settings["XAIDA_DATABASE_USER"],
+        "password": required_settings["XAIDA_DATABASE_PASSWORD"],
+        "connection_timeout": 10,
+        "charset": "utf8mb4",
+        "autocommit": False,
+    }
+    if host.startswith("/"):
+        settings["unix_socket"] = host
+    else:
+        settings["host"] = host
+        settings["port"] = int(os.getenv("XAIDA_DATABASE_PORT", "3306"))
+    return _MySQLConnection(mysql.connector.connect(**settings))

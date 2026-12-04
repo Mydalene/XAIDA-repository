@@ -3,7 +3,11 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from core.app_metadata import APP_VERSION
-from core.database import connect_database, parameter_placeholder
+from core.database import (
+    connect_database,
+    database_backend,
+    parameter_placeholder,
+)
 
 GROUNDING_RATINGS = (
     "Grounded",
@@ -37,18 +41,22 @@ def _connect():
     retention_days = _retention_days()
     connection = connect_database()
     marker = parameter_placeholder()
+    string_type = "VARCHAR(255)" if database_backend() == "mysql" else "TEXT"
+    id_type = "VARCHAR(36)" if database_backend() == "mysql" else "TEXT"
+    timestamp_type = "VARCHAR(40)" if database_backend() == "mysql" else "TEXT"
+    response_type = "LONGTEXT" if database_backend() == "mysql" else "TEXT"
     connection.execute(
         f"""
         CREATE TABLE IF NOT EXISTS interaction_evaluations (
-            interaction_id TEXT PRIMARY KEY,
-            evaluation_session_id TEXT NOT NULL,
-            occurred_at TEXT NOT NULL,
-            workflow_stage TEXT NOT NULL,
-            response_category TEXT NOT NULL,
+            interaction_id {id_type} PRIMARY KEY,
+            evaluation_session_id {id_type} NOT NULL,
+            occurred_at {timestamp_type} NOT NULL,
+            workflow_stage {string_type} NOT NULL,
+            response_category {string_type} NOT NULL,
             latency_ms INTEGER NOT NULL CHECK (latency_ms >= 0),
-            outcome TEXT NOT NULL CHECK (outcome IN ('success', 'error')),
-            error_category TEXT,
-            grounding_rating TEXT CHECK (
+            outcome VARCHAR(16) NOT NULL CHECK (outcome IN ('success', 'error')),
+            error_category {string_type},
+            grounding_rating VARCHAR(32) CHECK (
                 grounding_rating IS NULL
                 OR grounding_rating IN (
                     'Grounded',
@@ -60,16 +68,16 @@ def _connect():
                 helpfulness_rating IS NULL
                 OR helpfulness_rating BETWEEN 1 AND 5
             ),
-            app_version TEXT NOT NULL
+            app_version VARCHAR(32) NOT NULL
         )
         """
     )
     connection.execute(
-        """
+        f"""
         CREATE TABLE IF NOT EXISTS audit_review_metrics (
-            audit_session_id TEXT NOT NULL,
+            audit_session_id {id_type} NOT NULL,
             dataset_version INTEGER NOT NULL CHECK (dataset_version > 0),
-            captured_at TEXT NOT NULL,
+            captured_at {timestamp_type} NOT NULL,
             total_records INTEGER NOT NULL CHECK (total_records >= 0),
             ai_flagged_records INTEGER NOT NULL CHECK (ai_flagged_records >= 0),
             auditor_identified INTEGER NOT NULL CHECK (auditor_identified >= 0),
@@ -86,15 +94,15 @@ def _connect():
         """
     )
     connection.execute(
-        """
+        f"""
         CREATE TABLE IF NOT EXISTS flagged_interaction_reviews (
-            interaction_id TEXT PRIMARY KEY,
-            grounding_rating TEXT NOT NULL CHECK (
+            interaction_id {id_type} PRIMARY KEY,
+            grounding_rating VARCHAR(32) NOT NULL CHECK (
                 grounding_rating IN ('Potentially unsupported', 'Unsure')
             ),
-            user_message TEXT NOT NULL,
-            assistant_response TEXT NOT NULL,
-            captured_at TEXT NOT NULL,
+            user_message {response_type} NOT NULL,
+            assistant_response {response_type} NOT NULL,
+            captured_at {timestamp_type} NOT NULL,
             FOREIGN KEY (interaction_id)
                 REFERENCES interaction_evaluations (interaction_id)
         )
@@ -167,10 +175,21 @@ def record_audit_review_metrics(
     placeholders = ", ".join(
         marker for _ in range(len(metric_fields) + 3)
     )
-    updates = ", ".join(
-        f"{field} = excluded.{field}"
-        for field in ("captured_at", *metric_fields)
-    )
+    if database_backend() == "mysql":
+        updates = ", ".join(
+            f"{field} = VALUES({field})"
+            for field in ("captured_at", *metric_fields)
+        )
+        conflict_clause = f"ON DUPLICATE KEY UPDATE {updates}"
+    else:
+        updates = ", ".join(
+            f"{field} = excluded.{field}"
+            for field in ("captured_at", *metric_fields)
+        )
+        conflict_clause = (
+            "ON CONFLICT (audit_session_id, dataset_version) "
+            f"DO UPDATE SET {updates}"
+        )
     with _connect() as connection:
         connection.execute(
             f"""
@@ -180,8 +199,7 @@ def record_audit_review_metrics(
                 captured_at,
                 {fields}
             ) VALUES ({placeholders})
-            ON CONFLICT (audit_session_id, dataset_version)
-            DO UPDATE SET {updates}
+            {conflict_clause}
             """,
             (
                 audit_session_id,
@@ -289,10 +307,31 @@ def record_feedback(
             ),
         )
         if cursor.rowcount != 1:
-            raise ValueError(
-                "The XAIDA response could not be found for evaluation."
-            )
+            existing_interaction = connection.execute(
+                "SELECT 1 FROM interaction_evaluations "
+                f"WHERE interaction_id = {marker} AND outcome = 'success'",
+                (interaction_id,),
+            ).fetchone()
+            if existing_interaction is None:
+                raise ValueError(
+                    "The XAIDA response could not be found for evaluation."
+                )
         if grounding_rating in {"Potentially unsupported", "Unsure"}:
+            conflict_clause = (
+                "ON DUPLICATE KEY UPDATE "
+                "grounding_rating = VALUES(grounding_rating), "
+                "user_message = VALUES(user_message), "
+                "assistant_response = VALUES(assistant_response), "
+                "captured_at = VALUES(captured_at)"
+                if database_backend() == "mysql"
+                else (
+                    "ON CONFLICT (interaction_id) DO UPDATE SET "
+                    "grounding_rating = excluded.grounding_rating, "
+                    "user_message = excluded.user_message, "
+                    "assistant_response = excluded.assistant_response, "
+                    "captured_at = excluded.captured_at"
+                )
+            )
             connection.execute(
                 f"""
                 INSERT INTO flagged_interaction_reviews (
@@ -302,11 +341,7 @@ def record_feedback(
                     assistant_response,
                     captured_at
                 ) VALUES ({marker}, {marker}, {marker}, {marker}, {marker})
-                ON CONFLICT (interaction_id) DO UPDATE SET
-                    grounding_rating = excluded.grounding_rating,
-                    user_message = excluded.user_message,
-                    assistant_response = excluded.assistant_response,
-                    captured_at = excluded.captured_at
+                {conflict_clause}
                 """,
                 (
                     interaction_id,

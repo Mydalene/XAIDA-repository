@@ -20,7 +20,11 @@ from core.cloud_storage import (
     download_bytes,
     upload_bytes,
 )
-from core.database import connect_database, parameter_placeholder
+from core.database import (
+    connect_database,
+    database_backend,
+    parameter_placeholder,
+)
 
 SESSION_QUERY_PARAM = "audit_session_id"
 SESSION_OBJECT_PREFIX = "audit-sessions"
@@ -363,24 +367,42 @@ def _deserialize_session(contents, expected_session_id):
 
 
 def _ensure_schema(connection):
+    mysql_backend = database_backend() == "mysql"
+    session_id_type = "VARCHAR(36)" if mysql_backend else "TEXT"
+    owner_hash_type = "CHAR(64)" if mysql_backend else "TEXT"
+    object_name_type = "VARCHAR(512)" if mysql_backend else "TEXT"
+    timestamp_type = "VARCHAR(40)" if mysql_backend else "TEXT"
     connection.execute(
-        """
+        f"""
         CREATE TABLE IF NOT EXISTS xaida_audit_sessions (
-            session_id TEXT PRIMARY KEY,
-            owner_hash TEXT NOT NULL,
-            object_name TEXT NOT NULL,
-            created_at TEXT NOT NULL,
-            updated_at TEXT NOT NULL,
-            expires_at TEXT NOT NULL
+            session_id {session_id_type} PRIMARY KEY,
+            owner_hash {owner_hash_type} NOT NULL,
+            object_name {object_name_type} NOT NULL,
+            created_at {timestamp_type} NOT NULL,
+            updated_at {timestamp_type} NOT NULL,
+            expires_at {timestamp_type} NOT NULL
         )
         """
     )
-    connection.execute(
-        """
-        CREATE INDEX IF NOT EXISTS xaida_audit_sessions_expiry_idx
-        ON xaida_audit_sessions (expires_at)
-        """
-    )
+    if mysql_backend:
+        index_exists = connection.execute(
+            "SELECT 1 FROM information_schema.statistics "
+            "WHERE table_schema = DATABASE() "
+            "AND table_name = %s AND index_name = %s",
+            ("xaida_audit_sessions", "xaida_audit_sessions_expiry_idx"),
+        ).fetchone()
+        if not index_exists:
+            connection.execute(
+                "CREATE INDEX xaida_audit_sessions_expiry_idx "
+                "ON xaida_audit_sessions (expires_at)"
+            )
+    else:
+        connection.execute(
+            """
+            CREATE INDEX IF NOT EXISTS xaida_audit_sessions_expiry_idx
+            ON xaida_audit_sessions (expires_at)
+            """
+        )
 
 
 def _validate_session_id(session_id):
@@ -421,10 +443,23 @@ def save_audit_session(session, owner_email):
                     "This audit session is unavailable to the signed-in user."
                 )
             created_at = existing[1] if existing else timestamp
-            upload_bytes(
-                object_name,
-                contents,
-                "application/gzip",
+            conflict_clause = (
+                "ON DUPLICATE KEY UPDATE "
+                "object_name = IF(owner_hash = VALUES(owner_hash), "
+                "VALUES(object_name), object_name), "
+                "updated_at = IF(owner_hash = VALUES(owner_hash), "
+                "VALUES(updated_at), updated_at), "
+                "expires_at = IF(owner_hash = VALUES(owner_hash), "
+                "VALUES(expires_at), expires_at)"
+                if database_backend() == "mysql"
+                else (
+                    "ON CONFLICT (session_id) DO UPDATE SET "
+                    "object_name = excluded.object_name, "
+                    "updated_at = excluded.updated_at, "
+                    "expires_at = excluded.expires_at "
+                    "WHERE xaida_audit_sessions.owner_hash = "
+                    "excluded.owner_hash"
+                )
             )
             cursor = connection.execute(
                 f"""
@@ -436,11 +471,7 @@ def save_audit_session(session, owner_email):
                     updated_at,
                     expires_at
                 ) VALUES ({marker}, {marker}, {marker}, {marker}, {marker}, {marker})
-                ON CONFLICT (session_id) DO UPDATE SET
-                    object_name = excluded.object_name,
-                    updated_at = excluded.updated_at,
-                    expires_at = excluded.expires_at
-                WHERE xaida_audit_sessions.owner_hash = excluded.owner_hash
+                {conflict_clause}
                 """,
                 (
                     session_id,
@@ -451,10 +482,26 @@ def save_audit_session(session, owner_email):
                     expires_at,
                 ),
             )
-            if cursor.rowcount != 1:
+            if database_backend() == "mysql":
+                persisted_owner = connection.execute(
+                    "SELECT owner_hash FROM xaida_audit_sessions "
+                    f"WHERE session_id = {marker}",
+                    (session_id,),
+                ).fetchone()
+                if not persisted_owner or persisted_owner[0] != owner_hash:
+                    raise SessionUnavailableError(
+                        "This audit session is unavailable to the signed-in "
+                        "user."
+                    )
+            elif cursor.rowcount != 1:
                 raise SessionUnavailableError(
                     "This audit session is unavailable to the signed-in user."
                 )
+            upload_bytes(
+                object_name,
+                contents,
+                "application/gzip",
+            )
     except SessionPersistenceError:
         raise
     except Exception as error:

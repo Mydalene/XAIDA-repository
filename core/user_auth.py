@@ -7,7 +7,11 @@ import re
 import secrets
 from datetime import datetime, timezone
 
-from core.database import connect_database, parameter_placeholder
+from core.database import (
+    connect_database,
+    database_backend,
+    parameter_placeholder,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -96,9 +100,9 @@ def _ensure_schema(connection):
     connection.execute(
         """
         CREATE TABLE IF NOT EXISTS xaida_users (
-            email TEXT PRIMARY KEY,
-            password_hash TEXT NOT NULL,
-            created_at TEXT NOT NULL
+            email VARCHAR(254) PRIMARY KEY,
+            password_hash VARCHAR(255) NOT NULL,
+            created_at VARCHAR(40) NOT NULL
         )
         """
     )
@@ -134,10 +138,14 @@ def create_account(email, password):
     password_hash = _hash_password(password)
 
     def insert(connection, marker):
+        conflict_clause = (
+            "ON DUPLICATE KEY UPDATE email = email"
+            if database_backend() == "mysql"
+            else "ON CONFLICT (email) DO NOTHING"
+        )
         cursor = connection.execute(
             "INSERT INTO xaida_users (email, password_hash, created_at) "
-            f"VALUES ({marker}, {marker}, {marker}) "
-            "ON CONFLICT (email) DO NOTHING",
+            f"VALUES ({marker}, {marker}, {marker}) {conflict_clause}",
             (email, password_hash, datetime.now(timezone.utc).isoformat()),
         )
         return cursor.rowcount == 1

@@ -5,6 +5,21 @@ import assistant.evaluation_migration as evaluation_migration
 import assistant.evaluation_store as evaluation_store
 
 
+def test_mysql_migration_uses_duplicate_key_handling(monkeypatch):
+    monkeypatch.setattr(
+        evaluation_migration,
+        "database_backend",
+        lambda: "mysql",
+    )
+
+    assert evaluation_migration._ignore_duplicate_clause(
+        ("interaction_id",),
+        "interaction_id",
+    ) == (
+        "ON DUPLICATE KEY UPDATE interaction_id = interaction_id"
+    )
+
+
 def test_sqlite_evaluation_migration_is_idempotent_and_keeps_source(
     tmp_path,
     monkeypatch,
@@ -41,7 +56,7 @@ def test_sqlite_evaluation_migration_is_idempotent_and_keeps_source(
         },
     )
 
-    monkeypatch.setenv("XAIDA_DATABASE_BACKEND", "postgres")
+    monkeypatch.setenv("XAIDA_DATABASE_BACKEND", "mysql")
     monkeypatch.setenv(
         "XAIDA_EVALUATION_DB_PATH",
         str(destination_path),
@@ -49,12 +64,24 @@ def test_sqlite_evaluation_migration_is_idempotent_and_keeps_source(
     monkeypatch.setattr(
         evaluation_migration,
         "database_backend",
-        lambda: "postgres",
+        lambda: "mysql",
+    )
+    monkeypatch.setattr(
+        evaluation_migration,
+        "_ignore_duplicate_clause",
+        lambda columns, no_op_column: (
+            f"ON CONFLICT ({', '.join(columns)}) DO NOTHING"
+        ),
     )
     monkeypatch.setattr(
         evaluation_migration,
         "parameter_placeholder",
         lambda: "?",
+    )
+    monkeypatch.setattr(
+        evaluation_store,
+        "database_backend",
+        lambda: "sqlite",
     )
     monkeypatch.setattr(
         evaluation_store,

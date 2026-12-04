@@ -20,7 +20,12 @@ def cloud_store(tmp_path, monkeypatch):
 
     monkeypatch.setenv("XAIDA_SESSION_STORAGE_BACKEND", "gcs")
     monkeypatch.setenv("XAIDA_SESSION_STORAGE_BUCKET", "xaida-storage")
-    monkeypatch.setenv("XAIDA_DATABASE_BACKEND", "postgres")
+    monkeypatch.setenv("XAIDA_DATABASE_BACKEND", "mysql")
+    monkeypatch.setattr(
+        session_persistence,
+        "database_backend",
+        lambda: "sqlite",
+    )
     monkeypatch.setenv("XAIDA_EVALUATION_DB_PATH", str(database_path))
     monkeypatch.setattr(session_persistence, "connect_database", connect)
     monkeypatch.setattr(
@@ -29,6 +34,11 @@ def cloud_store(tmp_path, monkeypatch):
         lambda: "?",
     )
     monkeypatch.setattr(evaluation_store, "connect_database", connect)
+    monkeypatch.setattr(
+        evaluation_store,
+        "database_backend",
+        lambda: "sqlite",
+    )
     monkeypatch.setattr(
         evaluation_store,
         "parameter_placeholder",

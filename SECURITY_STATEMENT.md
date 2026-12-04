@@ -26,7 +26,7 @@ hosting, data handling, and operational controls.
 XAIDA is designed to process audit-related information that may contain confidential, proprietary, regulated, or otherwise sensitive organizational data.
 
 Evaluation metrics are stored separately from audit evidence. Local runs use
-SQLite; the Cloud Run configuration stores them in Cloud SQL PostgreSQL.
+SQLite; the Cloud Run configuration stores them in Cloud SQL MySQL.
 When a user rates a response as "Potentially unsupported" or "Unsure", XAIDA
 retains only that rated user message and assistant response in the evaluation
 store for review, subject to the configured evaluation retention period.

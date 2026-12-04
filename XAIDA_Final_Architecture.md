@@ -38,7 +38,7 @@ flowchart TB
     end
     vertex[Approved Vertex AI model]
     gcs[(Private Cloud Storage session snapshots and artifacts)]
-    postgres[(Cloud SQL PostgreSQL)]
+    mysql[(Cloud SQL MySQL)]
     local[(Local analysis artifacts and model files)]
     sqlite[(Local SQLite evaluation database)]
 
@@ -62,9 +62,9 @@ flowchart TB
     chat --> state
     chat --> vertex
     chat --> eval
-    eval --> postgres
+    eval --> mysql
     state --> gcs
-    state --> postgres
+    state --> mysql
     eval --> sqlite
     ui --> eval
 ```
@@ -75,7 +75,7 @@ The diagram distinguishes three kinds of state:
    persistence is enabled, compressed session snapshots and analysis/model
    artifacts are stored in the private Cloud Storage bucket.
 2. **Evaluation events** are stored in SQLite for local development and in
-   Cloud SQL PostgreSQL when `XAIDA_DATABASE_BACKEND=postgres`.
+   Cloud SQL MySQL when `XAIDA_DATABASE_BACKEND=mysql`.
 3. **Session ownership and expiry metadata** are stored in Cloud SQL. Session
    contents are not stored in evaluation tables.
 
@@ -93,8 +93,8 @@ The diagram distinguishes three kinds of state:
 | Findings and audit evidence | `findings/`, `audit/` | Manages findings and recommendations, records audit events, and supports change/lineage traceability. |
 | Vertex AI assistant | `assistant/vertex_ai_assistant.py`, `assistant/context/`, `assistant/prompts/` | Builds a bounded context from the current audit session, classifies and routes questions, generates recommendations or answers with Vertex AI, validates the response, and maintains a short in-memory conversation. |
 | AI service configuration | `core/vertex_ai_client.py` | Lazily creates the Vertex AI client using Google Application Default Credentials and protected deployment configuration. |
-| Database access | `core/database.py` | Connects to local SQLite for development or Cloud SQL PostgreSQL for Cloud Run. |
-| Evaluation metadata | `assistant/evaluation_store.py`, `core/app_metadata.py` | Persists interaction metadata and optional response ratings to SQLite locally or Cloud SQL PostgreSQL in Cloud Run. |
+| Database access | `core/database.py` | Connects to local SQLite for development or Cloud SQL MySQL for Cloud Run. |
+| Evaluation metadata | `assistant/evaluation_store.py`, `core/app_metadata.py` | Persists interaction metadata and optional response ratings to SQLite locally or Cloud SQL MySQL in Cloud Run. |
 | Report and table exports | `exports/`, `ui/evidence/table_download.py` | Generates Excel/PDF report downloads and CSV downloads of evidence tables. |
 
 ## 3. Governed audit workflow
@@ -196,11 +196,13 @@ and retention settings before real audit data is used. The default model is
 ### Evaluation event database
 
 - Local development uses `data/xaida_evaluations.sqlite3`, configurable with
-  `XAIDA_EVALUATION_DB_PATH`.
-- Cloud Run selects PostgreSQL with `XAIDA_DATABASE_BACKEND=postgres` and
+  `XAIDA_EVALUATION_DB_PATH`; SQLite remains the default backend.
+- Cloud Run selects MySQL with `XAIDA_DATABASE_BACKEND=mysql` and
   connects over the Cloud SQL Unix socket using `CLOUD_SQL_CONNECTION_NAME`,
   `XAIDA_DATABASE_NAME`, `XAIDA_DATABASE_USER`, and the Secret Manager-backed
   `XAIDA_DATABASE_PASSWORD`.
+- `XAIDA_DATABASE_HOST` and `XAIDA_DATABASE_PORT` can be used for a TCP
+  connection instead of the default Cloud SQL Unix socket.
 - Each assistant interaction stores a random interaction ID, random
   pseudonymous evaluation-session ID, UTC timestamp, workflow stage, response
   category, latency, success/error outcome, safe error category, optional
@@ -247,7 +249,7 @@ removed or the sign-in path is not approved. Evaluation session IDs are
 pseudonymous and are not attributable to an auditor by XAIDA.
 
 The local SQLite file is for development only. Cloud Run must use the
-configured Cloud SQL PostgreSQL database and GCS session backend; do not rely
+configured Cloud SQL MySQL database and GCS session backend; do not rely
 on the container filesystem for durable data.
 
 ## 7. Deployment view and configuration
@@ -265,7 +267,7 @@ secrets:
 - `XAIDA_VERTEX_AI_MODEL` (optional; defaults to `gemini-3.1-flash-lite`)
 - `XAIDA_VERTEX_AI_APPROVED` (must be explicitly set to `true` after data
   handling approval)
-- `XAIDA_DATABASE_BACKEND=postgres`
+- `XAIDA_DATABASE_BACKEND=mysql`
 - `CLOUD_SQL_CONNECTION_NAME`
 - `XAIDA_DATABASE_NAME`
 - `XAIDA_DATABASE_USER`
@@ -294,7 +296,7 @@ an already hardened production service. Before real-data deployment:
 2. Test isolation between two separately authenticated auditors.
 3. Approve Vertex AI project access, model/region selection, and data handling
    for intended audit information.
-4. Configure and test Cloud SQL PostgreSQL ownership, backups, concurrency,
+4. Configure and test Cloud SQL MySQL ownership, backups, concurrency,
    and recovery, and configure private GCS with lifecycle and generation
    deletion.
 5. Test session save/resume across an instance restart, session ownership
@@ -376,7 +378,7 @@ For operational setup, see [DEPLOYMENT.md](./DEPLOYMENT.md).
 │ State            │  │                   │  │                      │
 ├──────────────────┤  ├───────────────────┤  ├──────────────────────┤
 │ Streamlit cache  │  │ Local files       │  │ SQLite (local)       │
-│ GCS snapshots    │  │ GCS (Cloud Run)   │  │ Cloud SQL PostgreSQL │
+│ GCS snapshots    │  │ GCS (Cloud Run)   │  │ Cloud SQL MySQL      │
 └──────────────────┘  └───────────────────┘  └──────────────────────┘
 
                            ┌──────────────────────┐

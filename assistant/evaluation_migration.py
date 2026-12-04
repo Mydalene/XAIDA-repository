@@ -61,6 +61,17 @@ def _read_table(connection, table, columns):
     ).fetchall()
 
 
+def _ignore_duplicate_clause(conflict_columns, no_op_column):
+    if database_backend() == "mysql":
+        return (
+            "ON DUPLICATE KEY UPDATE "
+            f"{no_op_column} = {no_op_column}"
+        )
+    return (
+        f"ON CONFLICT ({', '.join(conflict_columns)}) DO NOTHING"
+    )
+
+
 def migrate_sqlite_evaluations(source_path=DEFAULT_DB_PATH):
     if database_backend() != "mysql":
         raise RuntimeError(
@@ -105,6 +116,14 @@ def migrate_sqlite_evaluations(source_path=DEFAULT_DB_PATH):
         marker for _ in INTERACTION_COLUMNS
     )
     metric_markers = ", ".join(marker for _ in METRIC_COLUMNS)
+    interaction_conflict = _ignore_duplicate_clause(
+        ("interaction_id",),
+        "interaction_id",
+    )
+    metric_conflict = _ignore_duplicate_clause(
+        ("audit_session_id", "dataset_version"),
+        "audit_session_id",
+    )
     try:
         with _connect() as destination:
             cursor = destination.cursor()
@@ -113,7 +132,7 @@ def migrate_sqlite_evaluations(source_path=DEFAULT_DB_PATH):
                 INSERT INTO interaction_evaluations (
                     {", ".join(INTERACTION_COLUMNS)}
                 ) VALUES ({interaction_markers})
-                ON CONFLICT (interaction_id) DO NOTHING
+                {interaction_conflict}
                 """,
                 interactions,
             )
@@ -123,7 +142,7 @@ def migrate_sqlite_evaluations(source_path=DEFAULT_DB_PATH):
                 INSERT INTO audit_review_metrics (
                     {", ".join(METRIC_COLUMNS)}
                 ) VALUES ({metric_markers})
-                ON CONFLICT (audit_session_id, dataset_version) DO NOTHING
+                {metric_conflict}
                 """,
                 metrics,
             )

@@ -11,7 +11,7 @@ reportlab
 python-dotenv
 google-genai
 google-cloud-storage
-psycopg[binary]>=3.2
+mysql-connector-python>=9.0
 
 # ==========================================
 # TESTING
