@@ -274,7 +274,7 @@ secrets:
 - `XAIDA_DATABASE_PASSWORD` (Secret Manager)
 - `XAIDA_SESSION_STORAGE_BACKEND=gcs`
 - `XAIDA_SESSION_STORAGE_BUCKET`
-- `XAIDA_SESSION_RETENTION_HOURS=24`
+- `XAIDA_SESSION_RETENTION_HOURS=168` (7 days)
 - `XAIDA_EVALUATION_RETENTION_DAYS`
 - Optional Streamlit OIDC configuration in `.streamlit/secrets.toml` under
   `[auth]` when organization SSO is enabled
