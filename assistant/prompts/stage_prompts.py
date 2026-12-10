@@ -906,7 +906,8 @@ Anomaly Dataset Version:
 Flagged Transaction Details (up to 50 records):
 {context.get("flagged_transaction_details")}
 
-All Record Risk Scores (including unflagged records):
+General Record Risk Score Sample (including unflagged records; exact record
+lookups search the complete analysis dataset):
 {context.get("all_record_risk_scores")}
 
 Risk Score Histogram:

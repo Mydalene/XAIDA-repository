@@ -149,7 +149,10 @@ def render_analysis_tab(
         "Analysis results",
         expanded=True,
     ):
-        st.caption("Risk score distribution and record-level classifications")
+        st.caption(
+            "Every analysis record has a computed risk score and a classification "
+            "as anomaly or normal; the table includes records outside the flagged set."
+        )
 
         # Histogram
         risk_df = (

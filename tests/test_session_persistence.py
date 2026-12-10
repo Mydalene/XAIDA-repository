@@ -21,6 +21,7 @@ def cloud_store(tmp_path, monkeypatch):
     monkeypatch.setenv("XAIDA_SESSION_STORAGE_BACKEND", "gcs")
     monkeypatch.setenv("XAIDA_SESSION_STORAGE_BUCKET", "xaida-storage")
     monkeypatch.setenv("XAIDA_DATABASE_BACKEND", "mysql")
+    monkeypatch.setenv("XAIDA_SESSION_RETENTION_HOURS", "168")
     monkeypatch.setattr(
         session_persistence,
         "database_backend",
@@ -181,7 +182,7 @@ def test_expired_session_is_deleted_without_deleting_evaluation_records(
 
     with pytest.raises(
         session_persistence.SessionExpiredError,
-        match="24 hours",
+        match="168 hours",
     ):
         session_persistence.load_audit_session(
             session_id,

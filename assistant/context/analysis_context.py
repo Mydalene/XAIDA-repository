@@ -45,15 +45,28 @@ def _requested_record_risk_scores(analysis_dataframe, user_message):
     ):
         return [], 0
 
-    identifier_columns = [
-        column
-        for column in analysis_dataframe.columns
-        if "".join(
+    identifier_columns = []
+    for column in analysis_dataframe.columns:
+        normalized_column = "".join(
             character
             for character in str(column).lower()
             if character.isalnum()
-        ) in _RECORD_IDENTIFIER_NAMES
-    ]
+        )
+        if (
+            normalized_column in _RECORD_IDENTIFIER_NAMES
+            or not (
+                normalized_column.endswith("score")
+                or normalized_column.endswith("flag")
+                or normalized_column in {
+                    "anomalyflag",
+                    "risk_score",
+                    "riskscore",
+                    "keydrivers",
+                    "explainabilitynarrative",
+                }
+            )
+        ):
+            identifier_columns.append(column)
     matches = []
     match_count = 0
 
@@ -181,7 +194,14 @@ def build_analysis_context(
         if "Risk Score" in analysis_dataframe.columns:
             all_record_risk_scores = [
                 {
-                    "source_record": int(index),
+                    "source_record": (
+                        int(index)
+                        if isinstance(
+                            index,
+                            (int, np.integer),
+                        )
+                        else str(index)
+                    ),
                     "risk_score": float(score),
                     "anomaly_flag": bool(
                         analysis_dataframe.loc[index, "Anomaly Flag"]

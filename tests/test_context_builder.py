@@ -328,6 +328,36 @@ def test_context_finds_unflagged_risk_score_beyond_general_score_sample(
     ]
 
 
+def test_context_finds_unflagged_risk_score_from_nonstandard_identifier(
+    mock_session,
+):
+    mock_session.analysis["results"] = {
+        "analysis_dataframe": pd.DataFrame(
+            {
+                "Invoice Number": ["INV-001", "INV-002"],
+                "Risk Score": [0.12, 0.73],
+                "Anomaly Flag": [False, True],
+            },
+            index=[50, 51],
+        )
+    }
+
+    context = build_context(
+        mock_session,
+        user_message="What is the risk score for invoice INV-001?",
+    )
+
+    assert context["requested_record_risk_score_match_count"] == 1
+    assert context["requested_record_risk_scores"] == [
+        {
+            "source_record": 50,
+            "record_identifiers": {"Invoice Number": "INV-001"},
+            "risk_score": 0.12,
+            "anomaly_flag": False,
+        }
+    ]
+
+
 def test_explainability_context(
     mock_session,
 ):
