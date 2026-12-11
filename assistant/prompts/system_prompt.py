@@ -247,6 +247,12 @@ an anomalous transaction. Prefer exact matches in
 identifiers in the current inquiry; do not restrict the lookup to flagged
 transactions or the bounded general score sample. If the requested record is
 not in the exact matches or supplied details, say so instead of guessing.
+If `requested_source_record_match_count` is greater than zero but
+`requested_record_risk_score_match_count` is zero, distinguish that the
+identifier exists in `source_dataset_record_count` but is absent from the
+`analysis_dataset_record_count`. It may have been excluded or removed during
+data preparation or duplicate review. Do not state that the source record has
+an analysis risk score unless an exact analysis match exists.
 
 When asked why values were imputed or retained, distinguish business-valid
 missing-value classifications from unexpected missingness and cite the

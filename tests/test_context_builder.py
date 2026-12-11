@@ -358,6 +358,43 @@ def test_context_finds_unflagged_risk_score_from_nonstandard_identifier(
     ]
 
 
+def test_context_distinguishes_source_record_from_analysis_record(
+    mock_session,
+):
+    mock_session.dataset["dataframe"] = pd.DataFrame(
+        {
+            "APID": ["AP10543"],
+            "Vendor": ["Fast Travel"],
+        },
+        index=[543],
+    )
+    mock_session.analysis["results"] = {
+        "analysis_dataframe": pd.DataFrame(
+            {
+                "APID": ["AP10544"],
+                "Vendor": ["Fast Travel"],
+                "Risk Score": [0.72],
+                "Anomaly Flag": [True],
+            },
+            index=[544],
+        )
+    }
+
+    context = build_context(
+        mock_session,
+        user_message="What is the risk score for AP10543?",
+    )
+
+    assert context["requested_record_risk_score_match_count"] == 0
+    assert context["requested_record_risk_scores"] == []
+    assert context["requested_source_record_match_count"] == 1
+    assert context["requested_source_records"][0]["record_identifiers"] == {
+        "APID": "AP10543",
+    }
+    assert context["source_dataset_record_count"] == 1
+    assert context["analysis_dataset_record_count"] == 1
+
+
 def test_explainability_context(
     mock_session,
 ):

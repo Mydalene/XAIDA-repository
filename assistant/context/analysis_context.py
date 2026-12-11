@@ -13,6 +13,7 @@ _RECORD_IDENTIFIER_NAMES = {
     "recordid",
     "invoiceid",
     "caseid",
+    "apid",
     "id",
 }
 
@@ -41,7 +42,6 @@ def _requested_record_risk_scores(analysis_dataframe, user_message):
         analysis_dataframe is None
         or "Risk Score" not in analysis_dataframe.columns
         or not user_message
-        or not re.search(r"\b(risk|score)\b", user_message, re.IGNORECASE)
     ):
         return [], 0
 
@@ -93,6 +93,49 @@ def _requested_record_risk_scores(analysis_dataframe, user_message):
                         if "Anomaly Flag" in analysis_dataframe.columns
                         else False
                     ),
+                }
+            )
+
+    return matches, match_count
+
+
+def _requested_source_records(session, user_message):
+    source_dataframe = session.dataset.get("dataframe")
+    if source_dataframe is None or not user_message:
+        return [], 0
+
+    identifier_columns = [
+        column
+        for column in source_dataframe.columns
+        if (
+            "".join(
+                character
+                for character in str(column).lower()
+                if character.isalnum()
+            )
+            in _RECORD_IDENTIFIER_NAMES
+        )
+    ]
+    matches = []
+    match_count = 0
+
+    for source_record, row in source_dataframe.iterrows():
+        matched_identifiers = {
+            str(column): row[column]
+            for column in identifier_columns
+            if _query_matches_identifier(user_message, row[column])
+        }
+        if _query_matches_identifier(user_message, source_record):
+            matched_identifiers["source_record"] = source_record
+        if not matched_identifiers:
+            continue
+
+        match_count += 1
+        if len(matches) < 50:
+            matches.append(
+                {
+                    "source_record": source_record,
+                    "record_identifiers": matched_identifiers,
                 }
             )
 
@@ -187,6 +230,12 @@ def build_analysis_context(
     requested_record_risk_scores, requested_record_risk_score_match_count = (
         _requested_record_risk_scores(
             analysis_dataframe,
+            user_message,
+        )
+    )
+    requested_source_records, requested_source_record_match_count = (
+        _requested_source_records(
+            session,
             user_message,
         )
     )
@@ -337,6 +386,32 @@ def build_analysis_context(
 
         "requested_record_risk_score_match_count":
             requested_record_risk_score_match_count,
+
+        "requested_source_records":
+            requested_source_records,
+
+        "requested_source_record_match_count":
+            requested_source_record_match_count,
+
+        "source_dataset_record_count":
+            (
+                len(session.dataset["dataframe"])
+                if isinstance(
+                    session.dataset.get("dataframe"),
+                    pd.DataFrame,
+                )
+                else 0
+            ),
+
+        "analysis_dataset_record_count":
+            (
+                len(analysis_dataframe)
+                if isinstance(
+                    analysis_dataframe,
+                    pd.DataFrame,
+                )
+                else 0
+            ),
 
         "flagged_transaction_details_limit":
             min(len(flagged_transaction_details), 50),
