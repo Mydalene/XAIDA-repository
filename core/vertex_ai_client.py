@@ -6,8 +6,8 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-DEFAULT_MODEL = "gemini-3.1-flash-lite"
-UNAVAILABLE_MODELS = {"gemini-1.5-flash"}
+DEFAULT_MODEL = "gemini-1.5-flash"
+UNAVAILABLE_MODELS = {"gemini-3.1-flash-lite"}
 PROJECT_ID_PATTERN = re.compile(r"^[a-z][a-z0-9-]{4,28}[a-z0-9]$")
 
 
