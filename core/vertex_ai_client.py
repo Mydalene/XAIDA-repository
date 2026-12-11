@@ -6,8 +6,9 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-DEFAULT_MODEL = "gemini-1.5-flash"
-UNAVAILABLE_MODELS = {"gemini-3.1-flash-lite"}
+DEFAULT_MODEL = "gemini-3.1-flash-lite"
+UNAVAILABLE_MODELS = {"gemini-1.5-flash"}
+DEFAULT_LOCATION = "global"
 PROJECT_ID_PATTERN = re.compile(r"^[a-z][a-z0-9-]{4,28}[a-z0-9]$")
 
 
@@ -95,10 +96,7 @@ class VertexAIClient:
 
 
 def create_client():
-    required_settings = (
-        "GOOGLE_CLOUD_PROJECT",
-        "GOOGLE_CLOUD_LOCATION",
-    )
+    required_settings = ("GOOGLE_CLOUD_PROJECT",)
     missing_settings = [
         setting
         for setting in required_settings
@@ -136,9 +134,13 @@ def create_client():
         )
 
     genai, _ = _load_genai_sdk()
+    location = os.getenv(
+        "GOOGLE_CLOUD_LOCATION",
+        DEFAULT_LOCATION,
+    ).strip() or DEFAULT_LOCATION
     client = genai.Client(
         vertexai=True,
         project=project,
-        location=os.environ["GOOGLE_CLOUD_LOCATION"].strip(),
+        location=location,
     )
     return VertexAIClient(client, model)

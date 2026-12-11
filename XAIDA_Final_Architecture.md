@@ -263,7 +263,7 @@ secrets:
 - `XAIDA_ALLOWED_EMAILS` as a comma-separated allowlist of approved auditor
   addresses for both local and OIDC sign-in
 - `GOOGLE_CLOUD_PROJECT`
-- `GOOGLE_CLOUD_LOCATION`
+- `GOOGLE_CLOUD_LOCATION` (optional; defaults to `global`)
 - `XAIDA_VERTEX_AI_MODEL` (optional; defaults to `gemini-3.1-flash-lite`)
 - `XAIDA_VERTEX_AI_APPROVED` (must be explicitly set to `true` after data
   handling approval)

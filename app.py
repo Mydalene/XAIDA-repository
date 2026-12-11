@@ -19,6 +19,29 @@ SURVEY_URL = (
 
 def _chatbot_error_message(error):
     error_type = type(error).__name__
+    error_code = getattr(error, "code", None)
+    if callable(error_code):
+        error_code = error_code()
+
+    if error_code == 403 or "403" in str(error):
+        return (
+            "Vertex AI denied access. Grant roles/aiplatform.user to the "
+            "Cloud Run runtime service account and enable "
+            "aiplatform.googleapis.com in GOOGLE_CLOUD_PROJECT."
+        )
+    if error_code == 404 or "404" in str(error):
+        return (
+            "The configured Vertex AI model or region was not found. "
+            "Set XAIDA_VERTEX_AI_MODEL to an available model and "
+            "GOOGLE_CLOUD_LOCATION to `global` or an enabled Vertex AI location."
+        )
+    if error_code == 429 or "429" in str(error):
+        return "Vertex AI quota was reached. Check project quota and try again."
+    if error_code in {500, 502, 503}:
+        return (
+            "XAIDA could not connect to Vertex AI. Check network access "
+            "and try again."
+        )
     if isinstance(error, RuntimeError):
         message = str(error)
         if message.startswith(

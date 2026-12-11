@@ -14,7 +14,28 @@ def test_missing_vertex_ai_settings_have_actionable_error(monkeypatch):
         vertex_ai_client.create_client()
 
     assert "GOOGLE_CLOUD_PROJECT" in str(error.value)
-    assert "GOOGLE_CLOUD_LOCATION" in str(error.value)
+
+
+def test_vertex_ai_defaults_location_to_global(monkeypatch):
+    settings = {}
+    monkeypatch.setenv("GOOGLE_CLOUD_PROJECT", "test-project")
+    monkeypatch.delenv("GOOGLE_CLOUD_LOCATION", raising=False)
+    monkeypatch.setenv("XAIDA_VERTEX_AI_APPROVED", "true")
+    monkeypatch.setenv("XAIDA_VERTEX_AI_MODEL", "gemini-test-model")
+    monkeypatch.setattr(
+        vertex_ai_client,
+        "_load_genai_sdk",
+        lambda: (
+            SimpleNamespace(
+                Client=lambda **kwargs: settings.update(kwargs) or object()
+            ),
+            types,
+        ),
+    )
+
+    vertex_ai_client.create_client()
+
+    assert settings["location"] == "global"
 
 
 def test_invalid_google_cloud_project_id_is_rejected(monkeypatch):
