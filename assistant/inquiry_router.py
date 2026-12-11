@@ -103,6 +103,31 @@ class InquiryRouter:
             )
 
         # ====================================================
+        # ABOUT AND FEEDBACK
+        # ====================================================
+
+        if any(
+            phrase in message
+            for phrase in [
+                "about xaida",
+                "about & feedback",
+                "about and feedback",
+                "feedback survey",
+                "evaluation survey",
+                "survey link",
+                "where is the survey",
+                "how to give feedback",
+                "share feedback",
+                "submit feedback",
+            ]
+        ):
+            return InquiryResult(
+                inquiry="feedback_inquiry",
+                confidence=1.0,
+                parameters={},
+            )
+
+        # ====================================================
         # DATA PREPARATION
         # ====================================================
 

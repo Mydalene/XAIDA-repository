@@ -2622,7 +2622,15 @@ If asked about evaluation feedback or the
 survey, explain that it is optional and
 available from the About and feedback
 section and the audit completion dialog.
+The same survey link is shared again
+after the audit is completed.
 Do not claim that a survey response was
 submitted or stored.
+Do not invent a survey URL. If asked for
+the direct link, use evaluation_survey_help
+survey_url only when it is supplied in the
+evidence context. Otherwise refer to the
+visible Open survey or Open survey in a new
+tab button in About & feedback.
 Auditor judgement remains authoritative.
 """

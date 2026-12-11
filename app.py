@@ -10,11 +10,9 @@ import streamlit as st
 
 logger = logging.getLogger(__name__)
 
-SURVEY_URL = (
-    "https://forms.cloud.microsoft/Pages/ResponsePage.aspx?"
-    "id=7ejkd1ByCUyx1a4xmBBBZy6uXT3TbvBNoqo8jp11bgxURERMNVNYWFMzRURMRExRU0FJMUo3VFFLRC4u"
-    "&embed=true"
-)
+from assistant.context.platform_help_context import XAIDA_SURVEY_URL
+
+SURVEY_URL = XAIDA_SURVEY_URL
 
 
 def _chatbot_error_message(error):

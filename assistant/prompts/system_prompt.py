@@ -206,6 +206,8 @@ lineage_inquiry
 
 audit_trail_inquiry
 
+feedback_inquiry
+
 Use User Inquiry to determine
 response focus and emphasis.
 

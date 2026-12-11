@@ -324,6 +324,26 @@ def test_audit_history():
 
 
 # ============================================================
+# ABOUT AND FEEDBACK
+# ============================================================
+
+def test_about_feedback_inquiry():
+    result = route_inquiry("What is About & feedback?")
+    assert result.inquiry == "feedback_inquiry"
+    assert result.confidence == 1.0
+
+
+def test_evaluation_survey_inquiry():
+    result = route_inquiry("Where is the survey link?")
+    assert result.inquiry == "feedback_inquiry"
+
+
+def test_share_feedback_inquiry():
+    result = route_inquiry("How do I share feedback?")
+    assert result.inquiry == "feedback_inquiry"
+
+
+# ============================================================
 # FALLBACK
 # ============================================================
 

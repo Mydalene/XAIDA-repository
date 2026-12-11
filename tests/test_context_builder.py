@@ -551,6 +551,33 @@ def test_reporting_context(
     assert "available" in context["anonymous_survey_status"].lower()
 
 
+def test_platform_help_context_describes_about_and_survey(
+):
+    from assistant.context.platform_help_context import (
+        build_platform_help_context,
+    )
+
+    context = build_platform_help_context()
+
+    assert context["about_feedback_help"]["maintainer"]
+    assert context["evaluation_survey_help"]["status"] == "available"
+    assert context["evaluation_survey_help"]["survey_url"].startswith(
+        "https://forms.cloud.microsoft/"
+    )
+    assert (
+        "About & feedback section"
+        in context["evaluation_survey_help"]["locations"]
+    )
+    assert any(
+        "after the audit is completed"
+        in location
+        for location in context["evaluation_survey_help"]["locations"]
+    )
+    assert "Do not invent" in (
+        context["evaluation_survey_help"]["link_instruction"]
+    )
+
+
 def test_reporting_context_documents_excel_versions_and_table_downloads(
     mock_session,
 ):
